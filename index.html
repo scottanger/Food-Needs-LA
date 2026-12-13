@@ -49,7 +49,7 @@ button.link{background:none;border:0;color:inherit;font:inherit;padding:0;text-a
 <body>
 <header>
 <h1>Where food need concentrates in LA County</h1>
-<p>2,495 census tracts. Choose an indicator, then click a tract for its full profile. Sources: Census ACS 2020–24 five-year estimates; USDA ERS Food Access Research Atlas (2025 SNAP-retailer map, 2019 supermarket map).</p>
+<p>2,495 census tracts. Choose an indicator, then click a tract for its full profile. Sources: Census ACS 2020–24 five-year estimates; USDA ERS Food Access Research Atlas (2025 SNAP-retailer map, 2019 supermarket map); CDFA certified farmers markets (Oct 2026) and USDA SNAP Retailer Locator (2025).</p>
 </header>
 <main>
 <div class="mapwrap"><div id="map"></div><div id="load">Loading tracts…</div></div>
@@ -59,6 +59,9 @@ button.link{background:none;border:0;color:inherit;font:inherit;padding:0;text-a
 <select id="v"></select>
 <div class="legend" id="leg"></div>
 <p class="note" id="vnote"></p>
+<label class="chk"><input type="checkbox" id="fmx" checked> Farmers markets</label>
+<div class="legend" style="margin-top:4px"><div><i style="border-radius:50%;width:14px;height:14px;background:#0b6e4f;border:2px solid #fff;outline:1px solid #0b6e4f"></i>Accepts SNAP/EBT</div><div><i style="border-radius:50%;width:14px;height:14px;background:#fff;border:3px solid #0b6e4f"></i>No EBT on record</div></div>
+<label for="fmd" style="margin-top:8px">Market day</label><select id="fmd"><option value="">Any day</option><option>Mon</option><option>Tue</option><option>Wed</option><option>Thu</option><option>Fri</option><option>Sat</option><option>Sun</option></select>
 <label class="chk"><input type="checkbox" id="stx" checked> Street map (zoom in for local streets and names)</label>
 </section>
 <section>
@@ -106,7 +109,7 @@ vs.innerHTML=VARS.map((d,i)=>`<option value="${i}">${d[1]}</option>`).join('');
 const map=L.map('map',{preferCanvas:true,zoomSnap:.5,minZoom:8}).setView([34.15,-118.25],9.5);
 map.attributionControl.addAttribution('Data: U.S. Census Bureau, USDA ERS');
 map.createPane('top');map.getPane('top').style.zIndex=450;map.getPane('top').style.pointerEvents='none';
-let tracts, layer, sel=null, breaks=[], cur=0, feats=[];
+let FM=[], tracts, layer, sel=null, breaks=[], cur=0, feats=[];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function quant(k){const a=feats.map(f=>f.properties[k]).filter(v=>v!=null).sort((x,y)=>x-y);return [.2,.4,.6,.8].map(q=>a[Math.floor(q*(a.length-1))]);}
 function color(p){const d=VARS[cur],v=p[d[0]];if(v==null)return NA;if(d[3]=='b')return v?PAL[3]:PAL[0];let i=0;while(i<4&&v>breaks[i])i++;return d[3]=='qr'?PAL[4-i]:PAL[i];}
@@ -116,11 +119,11 @@ function legend(){const d=VARS[cur],L=document.getElementById('leg');
  else{const b=breaks,f=d[2],cls=PAL.map((c,i)=>{const lo=i?f(b[i-1]):'',hi=i<4?f(b[i]):'';const lab=i==0?`up to ${hi}`:i==4?`above ${lo}`:`${lo} – ${hi}`;return `<div><i style="background:${d[3]=='qr'?PAL[4-i]:c}"></i>${esc(lab)}</div>`;});L.innerHTML=cls.join('')+`<div><i style="background:${NA}"></i>No data / too few residents</div>`;}
  document.getElementById('vnote').textContent=d[3]=='b'?'':'Five equal-count groups (quintiles) across all tracts.';}
 function recolor(){cur=+vs.value;const d=VARS[cur];if(d[3]!='b')breaks=quant(d[0]);layer.setStyle(style);if(sel)sel.setStyle({color:'#111',weight:2.5});legend();}
-function info(f){const p=f.properties,fl=[];
+function info(f,l){const p=f.properties,fl=[];if(l)p.__c=l.getBounds().getCenter();const nm=p.__c?nearest(p):null;
  if(p.usda_low_income_tract)fl.push('USDA low-income');if(p.sram25_low_access_half)fl.push('Low SNAP-store access ½ mi');if(p.lram19_lila_half_10)fl.push('2019 low supermarket access');
  const rows=GROUPS.map(([g,r])=>`<tr class="grp"><td colspan="2">${g}</td></tr>`+r.map(([k,l,fn])=>`<tr><td>${l}</td><td>${esc(fn(p[k]))}</td></tr>`).join('')).join('');
- document.getElementById('info').innerHTML=`<h2>Census tract ${esc(p.tract_name)}</h2><div class="sub">${esc(p.place)} · GEOID ${esc(p.GEOID)} · ${esc(p.sq_mi)} sq mi</div><p style="margin:10px 0 4px"><span class="big">${p.need_score==null?'–':p.need_score}</span> <span class="sub">need score${p.need_rank?` · rank ${num(p.need_rank)} of 2,460`:''}</span></p><div>${fl.map(x=>`<span class="flag">${esc(x)}</span>`).join('')}</div><table>${rows}</table>`;}
-function pick(l){if(sel)layer.resetStyle(sel);sel=l;l.setStyle({color:'#111',weight:2.5});l.bringToFront();info(l.feature);}
+ document.getElementById('info').innerHTML=`<h2>Census tract ${esc(p.tract_name)}</h2><div class="sub">${esc(p.place)} · GEOID ${esc(p.GEOID)} · ${esc(p.sq_mi)} sq mi</div><p style="margin:10px 0 4px"><span class="big">${p.need_score==null?'–':p.need_score}</span> <span class="sub">need score${p.need_rank?` · rank ${num(p.need_rank)} of 2,460`:''}</span></p><div>${fl.map(x=>`<span class="flag">${esc(x)}</span>`).join('')}</div>${nm?`<p class="sub" style="margin:10px 0 0">Nearest farmers market taking SNAP/EBT: <b>${esc(nm.m.n)}</b>${nm.m.dy?' ('+esc(nm.m.dy)+')':''}, about ${nm.d.toFixed(1)} mi from the tract center</p>`:''}<table>${rows}</table>`;}
+function pick(l){if(sel)layer.resetStyle(sel);sel=l;l.setStyle({color:'#111',weight:2.5});l.bringToFront();info(l.feature,l);}
 function zoomTo(l){map.fitBounds(l.getBounds(),{maxZoom:14,padding:[40,40]});pick(l);}
 function dec(d){return d.l.map(a=>{let x=a[1],y=a[2];const p=[[y/1e5,x/1e5]];for(let i=3;i<a.length;i+=2){x+=a[i];y+=a[i+1];p.push([y/1e5,x/1e5]);}return {n:d.n[a[0]],p};});}
 function streets(sh,sm,si){
@@ -150,8 +153,22 @@ function streets(sh,sm,si){
  map.on('moveend zoomend',upd);upd();
  document.getElementById('stx').addEventListener('change',e=>{on=e.target.checked;upd();});
 }
+const DAYS={mon:'Mon',tue:'Tue',wed:'Wed',thu:'Thu',fri:'Fri',sat:'Sat',sun:'Sun'};
+function days(t){const o=[];for(const k of ((t||'').toLowerCase().match(/\b(mon(?!th)|tue|wed|thu|fri|sat|sun)/g)||[]))if(!o.includes(DAYS[k]))o.push(DAYS[k]);return o;}
+function markets(fm){
+ map.createPane('fm');map.getPane('fm').style.zIndex=470;
+ const R=L.canvas({pane:'fm',padding:.2}),g=L.layerGroup().addTo(map);
+ fm.forEach(m=>m.D=days(m.dy));
+ function draw(){g.clearLayers();const want=document.getElementById('fmd').value;
+  fm.filter(m=>!want||m.D.includes(want)).forEach(m=>L.circleMarker([m.y,m.x],{renderer:R,pane:'fm',radius:6,color:m.e?'#fff':'#0b6e4f',weight:m.e?2:3,fillColor:m.e?'#0b6e4f':'#fff',fillOpacity:1})
+  .bindTooltip(`<b>${esc(m.n)}</b><br>${esc(m.a)}<br>${m.dy?`<b>${esc(m.dy)}</b> ${esc(m.h||'')} · ${esc(m.mo||'')}<br>`:'Days not listed (USDA SNAP list only)<br>'}${m.e?'Accepts SNAP/EBT':'No SNAP/EBT authorization on record'}${m.ph?'<br>'+esc(m.ph):''}${m.g&&m.g.startsWith('approx')?'<br><i>Location approximate (ZIP center)</i>':''}`,{className:'tt'}).addTo(g));}
+ draw();document.getElementById('fmd').addEventListener('change',draw);
+ document.getElementById('fmx').addEventListener('change',e=>e.target.checked?g.addTo(map):g.remove());
+}
+function nearest(p){if(!FM.length)return null;const c=p.__c;let best=null,bd=1e9;for(const m of FM){if(!m.e)continue;const dx=(m.x-c.lng)*Math.cos(c.lat*Math.PI/180)*69.17,dy=(m.y-c.lat)*69.17,d=Math.hypot(dx,dy);if(d<bd){bd=d;best=m;}}return {m:best,d:bd};}
 async function get(u){const r=await fetch(u);return r.json();}
-Promise.all([get('tracts.json'),get('cities.json'),get('st/h.json'),get('st/m.json'),get('st/index.json')]).then(([t,c,sh,sm,si])=>{
+Promise.all([get('tracts.json'),get('cities.json'),get('st/h.json'),get('st/m.json'),get('st/index.json'),get('markets.json')]).then(([t,c,sh,sm,si,fm])=>{
+ FM=fm;markets(fm);
  document.getElementById('load').remove();feats=t.features;
  layer=L.geoJSON(t,{style,onEachFeature:(f,l)=>{l.on('click',()=>pick(l));l.bindTooltip(()=>{const d=VARS[cur];return `<b>Tract ${esc(f.properties.tract_name)}</b> · ${esc(f.properties.place)}<br>${esc(d[1])}: ${esc(d[2](f.properties[d[0]]))}`},{sticky:true,className:'tt'});}}).addTo(map);
  L.geoJSON(c,{pane:'top',style:{color:'#3b3631',weight:.9,opacity:.55,fill:false},interactive:false}).addTo(map);
