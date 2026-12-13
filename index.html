@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LA County food need by census tract</title>
+<meta name="claude:search" content="Interactive choropleth map of Los Angeles County census tracts over a street map with freeways, boulevards and local street names. Pick an indicator such as poverty, CalFresh households, seniors or young children in poverty, households without a car, or USDA food access flags, then click any tract to see its full profile. Includes a ranked list of highest-need tracts and a search box.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#211e1b);--ink:light-dark(#141210,#ece8e2);--mute:light-dark(#5d5850,#a8a197);--line:light-dark(#d4cfc7,#3a3530);--acc:#c8371e;--sea:light-dark(#dfe6ea,#12191d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+header{padding:18px 20px 10px;max-width:1600px;margin:auto}
+h1{font-size:clamp(26px,3.4vw,40px);line-height:1.05;margin:0 0 6px;font-weight:700}
+header p{margin:0;color:var(--mute);max-width:75ch;font-size:15px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:14px;padding:10px 20px 20px;max-width:1600px;margin:auto}
+#map{height:calc(100vh - 150px);min-height:520px;background:var(--sea);border:1px solid var(--line)}
+aside{display:flex;flex-direction:column;gap:12px;height:calc(100vh - 150px);min-height:520px;overflow:auto}
+section{background:var(--panel);border:1px solid var(--line);padding:14px}
+h2{font-size:15px;margin:0 0 8px;font-weight:700}
+label{font-size:13px;color:var(--mute);display:block;margin-bottom:4px}
+select,input{width:100%;font:inherit;font-size:16px;padding:9px 10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+select:focus,input:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.legend{display:flex;flex-direction:column;gap:3px;margin-top:10px;font-size:13px}
+.legend div{display:flex;align-items:center;gap:8px}.legend i{width:22px;height:14px;display:inline-block;border:1px solid var(--line)}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td{padding:5px 0;border-bottom:1px solid var(--line);vertical-align:top}td:last-child{text-align:right;font-variant-numeric:tabular-nums;padding-left:10px;white-space:nowrap}
+tr.grp td{font-weight:700;padding-top:12px;border-bottom:2px solid var(--ink)}
+.big{font-size:30px;font-weight:700;line-height:1;color:var(--acc)}
+.sub{color:var(--mute);font-size:14px}
+ol{margin:0;padding-left:22px;font-size:14px}ol li{padding:3px 0}
+button.link{background:none;border:0;color:inherit;font:inherit;padding:0;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.flag{display:inline-block;background:var(--acc);color:#fff;font-size:12px;padding:1px 6px;margin:2px 4px 0 0}
+.leaflet-container{font:inherit;background:var(--sea)}
+.st{font-size:11px;color:#2b2825;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff;white-space:nowrap;pointer-events:none;font-weight:500}
+.st span{display:inline-block;transform:translate(-50%,-50%) rotate(var(--a))}
+.chk{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px;color:var(--ink)}.chk input{width:20px;height:20px;min-height:0}
+.city{font-size:11px;font-weight:600;color:var(--mute);text-shadow:0 0 3px var(--bg),0 0 3px var(--bg);white-space:nowrap;pointer-events:none}
+.leaflet-tooltip.tt{font:13px/1.35 "Schibsted Grotesk",sans-serif;border-radius:0}
+#load{position:absolute;inset:0;display:grid;place-items:center;font-size:15px;color:var(--mute);z-index:500;pointer-events:none}
+.mapwrap{position:relative}
+@media(max-width:900px){main{grid-template-columns:1fr}#map{height:62vh;min-height:380px}aside{height:auto;overflow:visible}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+<h1>Where food need concentrates in LA County</h1>
+<p>2,495 census tracts. Choose an indicator, then click a tract for its full profile. Sources: Census ACS 2020–24 five-year estimates; USDA ERS Food Access Research Atlas (2025 SNAP-retailer map, 2019 supermarket map).</p>
+</header>
+<main>
+<div class="mapwrap"><div id="map"></div><div id="load">Loading tracts…</div></div>
+<aside>
+<section>
+<label for="v">Color tracts by</label>
+<select id="v"></select>
+<div class="legend" id="leg"></div>
+<p class="note" id="vnote"></p>
+<label class="chk"><input type="checkbox" id="stx" checked> Street map (zoom in for local streets and names)</label>
+</section>
+<section>
+<label for="q">Find a tract or city</label>
+<input id="q" list="ql" placeholder="e.g. Compton, 2063.01, 06037206301" autocomplete="off">
+<datalist id="ql"></datalist>
+</section>
+<section id="info"><h2>Tract profile</h2><p class="sub">Click any tract on the map.</p></section>
+<section><h2>Highest need score</h2><ol id="top"></ol><p class="note">Need score is an exploratory index, not an official measure: the average percentile rank of five ACS indicators (poverty, CalFresh/SNAP households, seniors in poverty, children under 5 in poverty, households without a vehicle) among tracts with at least 200 residents.</p></section>
+<section><h2>Read with care</h2><p class="note">ACS tract figures are survey estimates with sizable margins of error, especially for small groups like seniors or children under 5 in poverty. Use them to compare and shortlist neighborhoods, then confirm with on-the-ground work. USDA's 2019 supermarket flags were computed on 2010 tracts and are carried to 2020 tracts by land-area share.</p></section>
+</aside>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const pct=v=>v==null?'–':v.toFixed(1)+'%', num=v=>v==null?'–':Math.round(v).toLocaleString(), usd=v=>v==null?'–':(v>=250001?'$250,000+':'$'+Math.round(v).toLocaleString()), yn=v=>v==null?'–':(v?'Yes':'No'), sh=v=>v==null?'–':Math.round(v)+'%';
+const VARS=[
+ ['need_score','Need score (exploratory index, 0–100)',num,'q'],
+ ['pct_poverty','Residents below poverty line',pct,'q'],
+ ['med_hh_income','Median household income',usd,'qr'],
+ ['pct_hh_snap','Households receiving CalFresh/SNAP',pct,'q'],
+ ['n_65plus','Seniors 65+ (count)',num,'q'],
+ ['pct_65plus','Seniors 65+ (share of residents)',pct,'q'],
+ ['n_65plus_poverty','Seniors 65+ in poverty (count)',num,'q'],
+ ['n_hh_65plus_alone','Seniors 65+ living alone (count)',num,'q'],
+ ['n_under5_poverty','Children under 5 in poverty (count, WIC proxy)',num,'q'],
+ ['pct_under5_poverty','Children under 5 in poverty (share)',pct,'q'],
+ ['pct_hh_no_vehicle','Households without a vehicle',pct,'q'],
+ ['pct_hh_limited_english','Limited-English households',pct,'q'],
+ ['lram19_share_lila_half_10','USDA 2019: share of land low-income & low supermarket access (½ mi)',sh,'q'],
+ ['sram25_low_access_half','USDA 2025: low access to any SNAP store (½ mi)',yn,'b'],
+ ['usda_low_income_tract','USDA: low-income tract',yn,'b'],
+];
+const GROUPS=[
+ ['People',[['pop','Population',num],['med_hh_income','Median household income',usd],['pct_poverty','Below poverty line',pct],['n_poverty','Residents below poverty',num],['pct_hispanic','Hispanic or Latino',pct],['pct_hh_limited_english','Limited-English households',pct],['pct_lep_spanish_of_lep','…of which Spanish-speaking',pct]]],
+ ['Seniors',[['n_65plus','Age 65+',num],['pct_65plus','Share 65+',pct],['n_65plus_poverty','65+ in poverty',num],['pct_65plus_poverty','Share of 65+ in poverty',pct],['n_hh_65plus_alone','65+ living alone (households)',num]]],
+ ['Young children (WIC proxy)',[['n_under5','Under age 5',num],['n_under5_poverty','Under 5 in poverty',num],['pct_under5_poverty','Share of under-5 in poverty',pct]]],
+ ['Benefits and mobility',[['n_households','Households',num],['n_hh_snap','Households on CalFresh/SNAP',num],['pct_hh_snap','Share on CalFresh/SNAP',pct],['n_hh_no_vehicle','Households with no vehicle',num],['pct_hh_no_vehicle','Share with no vehicle',pct]]],
+ ['USDA food access',[['usda_low_income_tract','Low-income tract (USDA)',yn],['sram25_low_access_half','2025: low access, any SNAP store ½ mi',yn],['sram25_low_access_1','2025: low access, any SNAP store 1 mi',yn],['sram25_lila_half_10','2025: low-income & low access (½ mi)',yn],['lram19_share_lila_half_10','2019 supermarket: land in LILA ½ mi tracts',sh],['lram19_share_lila_1_10','2019 supermarket: land in LILA 1 mi tracts',sh]]],
+ ['Index',[['need_score','Need score (0–100)',num],['need_rank','Rank in county (1 = highest)',num]]]
+];
+const PAL=['#f4e4da','#ecbfa6','#de8d68','#c8371e','#7c1b0c'], NA='#bdb7ae';
+const vs=document.getElementById('v');
+vs.innerHTML=VARS.map((d,i)=>`<option value="${i}">${d[1]}</option>`).join('');
+const map=L.map('map',{preferCanvas:true,zoomSnap:.5,minZoom:8}).setView([34.15,-118.25],9.5);
+map.attributionControl.addAttribution('Data: U.S. Census Bureau, USDA ERS');
+map.createPane('top');map.getPane('top').style.zIndex=450;map.getPane('top').style.pointerEvents='none';
+let tracts, layer, sel=null, breaks=[], cur=0, feats=[];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function quant(k){const a=feats.map(f=>f.properties[k]).filter(v=>v!=null).sort((x,y)=>x-y);return [.2,.4,.6,.8].map(q=>a[Math.floor(q*(a.length-1))]);}
+function color(p){const d=VARS[cur],v=p[d[0]];if(v==null)return NA;if(d[3]=='b')return v?PAL[3]:PAL[0];let i=0;while(i<4&&v>breaks[i])i++;return d[3]=='qr'?PAL[4-i]:PAL[i];}
+function style(f){return{fillColor:color(f.properties),fillOpacity:map.getZoom()>=14?.6:.85,color:'#fff',weight:.3,opacity:.7};}
+function legend(){const d=VARS[cur],L=document.getElementById('leg');
+ if(d[3]=='b'){L.innerHTML=`<div><i style="background:${PAL[3]}"></i>Yes</div><div><i style="background:${PAL[0]}"></i>No</div><div><i style="background:${NA}"></i>No data</div>`;}
+ else{const b=breaks,f=d[2],cls=PAL.map((c,i)=>{const lo=i?f(b[i-1]):'',hi=i<4?f(b[i]):'';const lab=i==0?`up to ${hi}`:i==4?`above ${lo}`:`${lo} – ${hi}`;return `<div><i style="background:${d[3]=='qr'?PAL[4-i]:c}"></i>${esc(lab)}</div>`;});L.innerHTML=cls.join('')+`<div><i style="background:${NA}"></i>No data / too few residents</div>`;}
+ document.getElementById('vnote').textContent=d[3]=='b'?'':'Five equal-count groups (quintiles) across all tracts.';}
+function recolor(){cur=+vs.value;const d=VARS[cur];if(d[3]!='b')breaks=quant(d[0]);layer.setStyle(style);if(sel)sel.setStyle({color:'#111',weight:2.5});legend();}
+function info(f){const p=f.properties,fl=[];
+ if(p.usda_low_income_tract)fl.push('USDA low-income');if(p.sram25_low_access_half)fl.push('Low SNAP-store access ½ mi');if(p.lram19_lila_half_10)fl.push('2019 low supermarket access');
+ const rows=GROUPS.map(([g,r])=>`<tr class="grp"><td colspan="2">${g}</td></tr>`+r.map(([k,l,fn])=>`<tr><td>${l}</td><td>${esc(fn(p[k]))}</td></tr>`).join('')).join('');
+ document.getElementById('info').innerHTML=`<h2>Census tract ${esc(p.tract_name)}</h2><div class="sub">${esc(p.place)} · GEOID ${esc(p.GEOID)} · ${esc(p.sq_mi)} sq mi</div><p style="margin:10px 0 4px"><span class="big">${p.need_score==null?'–':p.need_score}</span> <span class="sub">need score${p.need_rank?` · rank ${num(p.need_rank)} of 2,460`:''}</span></p><div>${fl.map(x=>`<span class="flag">${esc(x)}</span>`).join('')}</div><table>${rows}</table>`;}
+function pick(l){if(sel)layer.resetStyle(sel);sel=l;l.setStyle({color:'#111',weight:2.5});l.bringToFront();info(l.feature);}
+function zoomTo(l){map.fitBounds(l.getBounds(),{maxZoom:14,padding:[40,40]});pick(l);}
+function dec(d){return d.l.map(a=>{let x=a[1],y=a[2];const p=[[y/1e5,x/1e5]];for(let i=3;i<a.length;i+=2){x+=a[i];y+=a[i+1];p.push([y/1e5,x/1e5]);}return {n:d.n[a[0]],p};});}
+function streets(sh,sm,si){
+ map.createPane('streets');const P=map.getPane('streets');P.style.zIndex=420;P.style.pointerEvents='none';
+ map.createPane('stlab');const Q=map.getPane('stlab');Q.style.zIndex=460;Q.style.pointerEvents='none';
+ const R=L.canvas({pane:'streets'}),g=L.layerGroup().addTo(map),labs=L.layerGroup().addTo(map);
+ const H=dec(sh),M=dec(sm),tiles={},loaded=[];
+ const line=(segs,o)=>L.polyline(segs.map(s=>s.p),{renderer:R,interactive:false,...o});
+ const hC=line(H,{color:'#fff',weight:4,opacity:.9}),hL=line(H,{color:'#3a3632',weight:2.2,opacity:.95}),mL=line(M,{color:'#4b4741',weight:1.4,opacity:.85});
+ const have=new Set(si.t.map(a=>a.join('_'))),S=si.s;
+ let on=true;
+ function upd(){
+  const z=map.getZoom();g.clearLayers();labs.clearLayers();if(!on)return;
+  hC.addTo(g);hL.addTo(g);if(z>=11)mL.addTo(g);
+  const b=map.getBounds(),vis=[];
+  if(z>=13){for(let tx=Math.floor(b.getWest()/S);tx<=Math.floor(b.getEast()/S);tx++)for(let ty=Math.floor(b.getSouth()/S);ty<=Math.floor(b.getNorth()/S);ty++){const k=tx+'_'+ty;if(!have.has(k))continue;
+   if(tiles[k]&&tiles[k].ly){tiles[k].ly.addTo(g);vis.push(tiles[k]);}
+   else if(!tiles[k]){tiles[k]={};get('st/l_'+k+'.json').then(d=>{const sg=dec(d);tiles[k]={sg,ly:line(sg,{color:'#6a655e',weight:z>=15?1:.7,opacity:.75})};upd();});}}}
+  const pool=[];if(z>=13)pool.push(...M,...H);if(z>=15)vis.forEach(t=>pool.push(...t.sg));
+  if(!pool.length)return;
+  const best={};for(const s of pool){if(!s.n)continue;const n=s.p.length;let a=null,len=0;for(let i=1;i<n;i++){const p0=s.p[i-1],p1=s.p[i];if(!b.contains(p0)||!b.contains(p1))continue;const dx=(p1[1]-p0[1])*Math.cos(p0[0]*Math.PI/180),dy=p1[0]-p0[0],l=Math.hypot(dx,dy);if(l>len){len=l;a=[p0,p1,dx,dy];}}
+   if(a&&(!best[s.n]||len>best[s.n].len))best[s.n]={len,a};}
+  const minLen=z>=16?.0006:z>=15?.001:.003;let cnt=0;
+  for(const [n,o] of Object.entries(best)){if(o.len<minLen||cnt>300)continue;cnt++;const [p0,p1,dx,dy]=o.a;let ang=-Math.atan2(dy,dx)*180/Math.PI;if(ang>90)ang-=180;if(ang<-90)ang+=180;
+   L.marker([(p0[0]+p1[0])/2,(p0[1]+p1[1])/2],{pane:'stlab',interactive:false,keyboard:false,icon:L.divIcon({className:'st',html:`<span style="--a:${ang.toFixed(1)}deg">${esc(n)}</span>`,iconSize:null})}).addTo(labs);}
+ }
+ map.on('moveend zoomend',upd);upd();
+ document.getElementById('stx').addEventListener('change',e=>{on=e.target.checked;upd();});
+}
+async function get(u){const r=await fetch(u);return r.json();}
+Promise.all([get('tracts.json'),get('cities.json'),get('st/h.json'),get('st/m.json'),get('st/index.json')]).then(([t,c,sh,sm,si])=>{
+ document.getElementById('load').remove();feats=t.features;
+ layer=L.geoJSON(t,{style,onEachFeature:(f,l)=>{l.on('click',()=>pick(l));l.bindTooltip(()=>{const d=VARS[cur];return `<b>Tract ${esc(f.properties.tract_name)}</b> · ${esc(f.properties.place)}<br>${esc(d[1])}: ${esc(d[2](f.properties[d[0]]))}`},{sticky:true,className:'tt'});}}).addTo(map);
+ L.geoJSON(c,{pane:'top',style:{color:'#3b3631',weight:.9,opacity:.55,fill:false},interactive:false}).addTo(map);
+ streets(sh,sm,si);
+ const labs=c.features.map(f=>({p:f.properties,m:L.marker([f.properties.y,f.properties.x],{pane:'top',interactive:false,icon:L.divIcon({className:'city',html:esc(f.properties.n),iconSize:null})})}));
+ const showLabs=()=>{const z=map.getZoom();labs.forEach(o=>{const on=o.p.a>=(z<9.5?60:z<10.5?12:z<11.5?3:0);on?o.m.addTo(map):o.m.remove();});};map.on('zoomend',showLabs);showLabs();
+ map.fitBounds([[33.70,-118.95],[34.82,-117.65]]);
+ recolor();
+ const top=layer.getLayers().filter(l=>l.feature.properties.need_rank).sort((a,b)=>a.feature.properties.need_rank-b.feature.properties.need_rank).slice(0,25);
+ const T=document.getElementById('top');T.innerHTML=top.map((l,i)=>`<li><button class="link" data-i="${i}">Tract ${esc(l.feature.properties.tract_name)}, ${esc(l.feature.properties.place)}</button> <span class="sub">${l.feature.properties.need_score}</span></li>`).join('');
+ T.addEventListener('click',e=>{const b=e.target.closest('button');if(b)zoomTo(top[+b.dataset.i]);});
+ const places=[...new Set(feats.map(f=>f.properties.place))].sort();
+ document.getElementById('ql').innerHTML=places.map(p=>`<option value="${esc(p)}">`).join('');
+ document.getElementById('q').addEventListener('change',e=>{const q=e.target.value.trim().toLowerCase();if(!q)return;
+  const ls=layer.getLayers();const hit=ls.find(l=>l.feature.properties.GEOID==q||String(l.feature.properties.tract_name).toLowerCase()==q);
+  if(hit)return zoomTo(hit);const ps=ls.filter(l=>String(l.feature.properties.place).toLowerCase()==q);
+  if(ps.length){map.fitBounds(L.featureGroup(ps).getBounds(),{padding:[20,20]});}});
+ vs.addEventListener('change',recolor);
+ map.on('zoomend',()=>{layer.setStyle(style);if(sel)sel.setStyle({color:'#111',weight:2.5});});
+}).catch(e=>{document.getElementById('load').textContent='Could not load map data.';});
+}
+</script>
+</body>
+</html>
